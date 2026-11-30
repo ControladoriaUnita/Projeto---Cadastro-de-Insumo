@@ -37,10 +37,23 @@ export type RequestAction = 'cancel' | 'start_draft' | 'save_draft' | 'submit' |
 export interface WorkflowSubject {
   status: RequestStatus
   requesterId: string
+  /** E-mail de contato informado na solicitação (amarra pedidos antigos, feitos sem login) */
+  requesterEmail?: string | null
 }
 export interface WorkflowActor {
   id: string
+  /** E-mail do login (Microsoft 365) */
+  email?: string | null
   permissions: readonly string[]
+}
+
+const normalizeEmail = (e: string | null | undefined) => e?.trim().toLowerCase() || null
+
+/** Quem abriu a solicitação: o mesmo perfil ou o e-mail de contato igual ao e-mail do login. */
+export function isRequester(subject: WorkflowSubject, actor: WorkflowActor): boolean {
+  if (subject.requesterId === actor.id) return true
+  const email = normalizeEmail(actor.email)
+  return !!email && normalizeEmail(subject.requesterEmail) === email
 }
 
 interface Rule {
@@ -100,7 +113,7 @@ export function canPerform(action: RequestAction, subject: WorkflowSubject, acto
   const rule = RULES[action]
   const permission = rule.from[subject.status]
   if (!permission || !actor.permissions.includes(permission)) return false
-  if (rule.ownerOnly && subject.requesterId !== actor.id && !actor.permissions.includes(P.approvalDecide)) return false
+  if (rule.ownerOnly && !isRequester(subject, actor) && !actor.permissions.includes(P.approvalDecide)) return false
   return true
 }
 
@@ -125,7 +138,7 @@ export function assertCanPerform(action: RequestAction, subject: WorkflowSubject
 /** Quem pode ver a solicitação. */
 export function canRead(subject: WorkflowSubject, actor: WorkflowActor): boolean {
   if (actor.permissions.includes(P.requestReadAll)) return true
-  return actor.permissions.includes(P.requestReadOwn) && subject.requesterId === actor.id
+  return actor.permissions.includes(P.requestReadOwn) && isRequester(subject, actor)
 }
 
 /** Situações em que o código do rascunho fica reservado (ninguém mais pode usá-lo). */
