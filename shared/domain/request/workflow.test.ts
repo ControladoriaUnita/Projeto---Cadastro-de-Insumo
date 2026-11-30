@@ -51,4 +51,14 @@ describe('fluxo da solicitação', () => {
     expect(canRead(req('solicitado'), OUTRA_OBRA)).toBe(false)
     expect(canRead(req('solicitado'), ANALISTA)).toBe(true)
   })
+
+  it('pedido antigo (sem login) fica com quem tem o e-mail de contato igual ao do login', () => {
+    const antiga = { status: 'requer_ajuste' as const, requesterId: 'sem-login', requesterEmail: ' Fulano@UnitaEngenharia.com.br ' }
+    const fulano = { ...actor('fulano', 'obra'), email: 'fulano@unitaengenharia.com.br' }
+    const outro = { ...actor('outro', 'obra'), email: 'outro@unitaengenharia.com.br' }
+    expect(canRead(antiga, fulano)).toBe(true)
+    expect(availableActions(antiga, fulano)).toEqual(['cancel', 'resubmit'])
+    expect(canRead(antiga, outro)).toBe(false)
+    expect(canRead({ ...antiga, requesterEmail: null }, { ...fulano, email: null })).toBe(false)
+  })
 })

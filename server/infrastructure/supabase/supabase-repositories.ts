@@ -40,6 +40,9 @@ type DbRow = Record<string, unknown>
 /** Quantas solicitações por consulta ao buscar eventos em lote */
 const EVENT_BATCH = 100
 
+/** Padrão ILIKE sem curingas (escapa \, % e _) = igualdade sem diferenciar maiúsculas */
+const likeLiteral = (e: string) => e.replace(/[\\%_]/g, (c) => `\\${c}`)
+
 // Solicitações antigas da obra sem login não têm perfil: no banco o solicitante (e o autor do evento) fica vazio
 const toDbPerson = (id: string | null) => (id === GUEST_OBRA_ID ? null : id)
 
@@ -114,9 +117,7 @@ function accessRequestFromDb(row: DbRow): AccessRequestRecord {
 
 export function createSupabaseRepositories(db: SupabaseClient): Repositories {
   async function findProfileByEmail(email: string): Promise<ProfileRecord | null> {
-    // ilike sem curingas = igualdade sem diferenciar maiúsculas
-    const pattern = email.replace(/[\\%_]/g, (c) => `\\${c}`)
-    const rows = check(await db.from('profiles').select(PROFILE_COLUMNS).ilike('email', pattern).limit(1))
+    const rows = check(await db.from('profiles').select(PROFILE_COLUMNS).ilike('email', likeLiteral(email)).limit(1))
     return rows?.[0] ? profileFromDb(rows[0]) : null
   }
 
@@ -202,10 +203,21 @@ export function createSupabaseRepositories(db: SupabaseClient): Repositories {
     },
     requests: {
       async list(filter = {}) {
-        let q = db.from('insumo_requests').select('*').order('created_at', { ascending: false })
-        if (filter.requesterId) q = filter.requesterId === GUEST_OBRA_ID ? q.is('requester_id', null) : q.eq('requester_id', filter.requesterId)
-        if (filter.statuses) q = q.in('status', [...filter.statuses])
-        return (check(await q) as DbRow[]).map(fromDb)
+        const base = () => {
+          const q = db.from('insumo_requests').select('*').order('created_at', { ascending: false })
+          return filter.statuses ? q.in('status', [...filter.statuses]) : q
+        }
+        if (!filter.requesterId) return (check(await base()) as DbRow[]).map(fromDb)
+        const byId = filter.requesterId === GUEST_OBRA_ID ? base().is('requester_id', null) : base().eq('requester_id', filter.requesterId)
+        const rows = check(await byId) as DbRow[]
+        // Pedidos antigos (feitos sem login) ficam amarrados pelo e-mail de contato = e-mail do login
+        const email = filter.requesterEmail?.trim().toLowerCase()
+        if (email) {
+          const seen = new Set(rows.map((r) => r.id))
+          for (const r of check(await base().ilike('requester_email', likeLiteral(email))) as DbRow[]) if (!seen.has(r.id)) rows.push(r)
+          rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+        }
+        return rows.map(fromDb)
       },
       async get(id) {
         const row = check(await db.from('insumo_requests').select('*').eq('id', id).maybeSingle())

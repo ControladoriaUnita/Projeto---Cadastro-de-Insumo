@@ -98,7 +98,7 @@ export async function listRequests({ repos, ctx }: UseCaseDeps, scope: RequestSc
       break
     case 'mine':
       requirePermission(ctx, P.requestReadOwn, P.requestReadAll)
-      records = sortRequests(await repos.requests.list({ requesterId: actor.id }), false)
+      records = sortRequests(await repos.requests.list({ requesterId: actor.id, requesterEmail: actor.email }), false)
       break
   }
   const byRequest = new Map<string, EventRecord[]>()

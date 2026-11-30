@@ -59,6 +59,8 @@ export interface EventRecord {
 
 export interface RequestFilter {
   requesterId?: string
+  /** Com `requesterId`: também traz as que têm este e-mail de contato (sem diferenciar maiúsculas) */
+  requesterEmail?: string | null
   statuses?: readonly RequestStatus[]
 }
 

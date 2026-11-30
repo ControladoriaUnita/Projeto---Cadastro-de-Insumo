@@ -3,6 +3,7 @@
  * Mesmas garantias da versão Supabase: numeração sequencial e atualização condicionada à situação.
  */
 import { permissionsFor } from '../../../shared/domain/roles'
+import { isRequester } from '../../../shared/domain/request/workflow'
 import type { Actor } from '../../application/context'
 import type {
   AccessRequestRecord,
@@ -141,7 +142,7 @@ export function createMemoryRepositories(store: MemoryStore, now: () => Date = (
     requests: {
       async list(filter: RequestFilter = {}) {
         return [...store.requests.values()]
-          .filter((r) => !filter.requesterId || r.requesterId === filter.requesterId)
+          .filter((r) => !filter.requesterId || isRequester(r, { id: filter.requesterId, email: filter.requesterEmail, permissions: [] }))
           .filter((r) => !filter.statuses || filter.statuses.includes(r.status))
           .map(clone)
       },
